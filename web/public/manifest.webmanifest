@@ -1,0 +1,12 @@
+{
+  "name": "ScheduleApp",
+  "short_name": "ScheduleApp",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f4f5fa",
+  "theme_color": "#6c63ff",
+  "icons": [
+    { "src": "/icon-256.png", "sizes": "256x256", "type": "image/png" },
+    { "src": "/icon-310.png", "sizes": "310x310", "type": "image/png" }
+  ]
+}
