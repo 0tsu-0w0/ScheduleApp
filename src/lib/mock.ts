@@ -297,6 +297,8 @@ export function installMock() {
       case 'ddays': return [...ddays].sort((x, y) => x.date.localeCompare(y.date));
       case 'save_dday': if (a.dday.id) Object.assign(ddays.find((d) => d.id === a.dday.id)!, a.dday); else ddays.push({ ...a.dday, id: nextId++ }); return null;
       case 'delete_dday': ddays.splice(ddays.findIndex((d) => d.id === a.id), 1); return null;
+      case 'plugin:app|version':
+        return '0.0.0-preview';
       case 'import_image': {
         const w = window as Window & { __noraPreviewImages?: Map<string, string> };
         w.__noraPreviewImages ??= new Map();
