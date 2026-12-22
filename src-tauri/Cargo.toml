@@ -1,6 +1,6 @@
 [package]
 name = "schedule-app"
-version = "1.0.0"
+version = "1.0.1"
 description = "A light desktop schedule manager (modified from Nora Schedule)"
 edition = "2024"
 
