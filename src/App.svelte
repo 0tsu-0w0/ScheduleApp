@@ -19,7 +19,7 @@
   import { refreshTags } from './lib/tags.svelte';
   import { initReminders } from './lib/reminders';
   import { initGcal } from './lib/gcal.svelte';
-  import { pollWhileVisible } from './lib/poll';
+  import { initWindowShown, pollWhileVisible } from './lib/poll';
   import { initZoom, stepZoom } from './lib/window.svelte';
   import StickerLayer from './components/StickerLayer.svelte';
   import { loadStickers, setDecorating, stickers } from './lib/stickers.svelte';
@@ -103,6 +103,7 @@
       });
     }
     const poll = async () => (tracker = await api.trackerStatus().catch(() => null));
+    void initWindowShown().catch(() => {});
     return pollWhileVisible(poll, 2000);
   });
 
