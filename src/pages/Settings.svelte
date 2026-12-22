@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { getVersion } from '@tauri-apps/api/app';
   import {
     AppWindow, ArrowDown, ArrowUp, Check, Database, GripVertical, PanelsTopLeft, RotateCcw, Download, Expand, Info, Languages, LoaderCircle, Monitor, Moon, Palette, Plus, Sun, SwatchBook,
     CalendarDays, PanelRight, Pipette, Trash, TriangleAlert, Upload, X, ZoomIn,
@@ -47,6 +48,9 @@
     green: ['#1f9d68', '#e3f5ec', '#9bd35a'],
     brown: ['#a8691f', '#faefd9', '#f2b933'],
   };
+
+  let version = $state('');
+  getVersion().then((v) => (version = `v${v}`)).catch(() => {});
 
   // ---- overlay panel (Windows desktop only)
   const inTauri = '__TAURI_INTERNALS__' in window;
@@ -524,7 +528,7 @@
         <div class="icon"><Info size={18} /></div>
         <div>
           <h2>{t('set.about')}</h2>
-          <p class="muted small">{t('set.aboutBody', { v: 'v0.1.0' })}</p>
+          <p class="muted small">{t('set.aboutBody', { v: version })}</p>
         </div>
       </div>
     </section>

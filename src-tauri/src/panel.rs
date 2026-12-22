@@ -211,6 +211,12 @@ pub fn save_bounds(w: &WebviewWindow) {
     }
 }
 
+/// Tells the main window's page whether its window can be seen, so it stops polling while it
+/// cannot (WebView2 does not report this itself; see `src/lib/poll.ts`).
+fn report_shown(app: &AppHandle, shown: bool) {
+    let _ = app.emit_to("main", "nora://window-shown", shown);
+}
+
 /// Window events for both windows (registered on the app builder in `main.rs`).
 pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
     let app = window.app_handle();
@@ -229,6 +235,11 @@ pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
         ("main", WindowEvent::CloseRequested { api, .. }) if self::window(app).is_some() => {
             api.prevent_close();
             let _ = window.hide();
+            report_shown(app, false);
+        }
+        // Minimizing and restoring arrive as size changes.
+        ("main", WindowEvent::Resized(_)) => {
+            report_shown(app, window.is_visible().unwrap_or(true) && !window.is_minimized().unwrap_or(false));
         }
         _ => {}
     }
@@ -241,6 +252,7 @@ pub fn show_main(app: &AppHandle, page: Option<String>, day: Option<String>, mem
         let _ = main.unminimize();
         let _ = main.show();
         let _ = main.set_focus();
+        report_shown(app, true);
         if page.is_some() {
             let _ = app.emit_to("main", "nora://navigate", serde_json::json!({ "page": page, "day": day, "memo": memo }));
         }
