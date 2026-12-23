@@ -53,7 +53,8 @@ export interface CalEvent {
 
 /** Where an imported event came from (see src-tauri/src/gcal.rs). */
 export interface ExternalRef {
-  source: 'google';
+  /** 'ical': imported through an iCal address (src-tauri/src/ical.rs). */
+  source: 'google' | 'ical';
   calendar_id: string;
   calendar_name: string;
   /** Opens the event in Google Calendar; may be empty. */
@@ -95,6 +96,26 @@ export interface GsyncHistoryEntry {
 }
 
 export type GcalReminder = 'off' | 'google' | { before: number };
+
+/** A calendar imported through its iCal address; the address itself stays in the backend. */
+export interface IcalCalendar {
+  id: string;
+  name: string;
+  color: number;
+  visible: boolean;
+  /** Why the last refresh failed (a code or a message). */
+  error: string | null;
+  /** Repeating events whose rule could not be read. */
+  unsupported: number;
+}
+
+export interface IcalConfig {
+  calendars: IcalCalendar[];
+  interval_min: number;
+  reminder: GcalReminder;
+  /** Unix seconds of the last refresh in which every calendar succeeded. */
+  last_sync: number | null;
+}
 
 export interface GcalStatus {
   client_id: string;
@@ -452,6 +473,15 @@ export const api = {
   gcalRefreshCalendars: () => invoke<GcalStatus>('gcal_refresh_calendars'),
   gcalUpdate: (calendars: GcalCalendar[], intervalMin: number, reminder?: GcalReminder) =>
     invoke<GcalStatus>('gcal_update', { calendars, intervalMin, reminder: reminder ?? null }),
+
+  icalStatus: () => invoke<IcalConfig>('ical_status'),
+  /** Checks and adds an iCal address; with `id`, replaces that calendar's address. */
+  icalAdd: (url: string, id: string | null = null) => invoke<IcalConfig>('ical_add', { url, id }),
+  icalRemove: (id: string) => invoke<IcalConfig>('ical_remove', { id }),
+  /** Refreshes every calendar; failures are reported per calendar, not thrown. */
+  icalSync: () => invoke<IcalConfig>('ical_sync'),
+  icalUpdate: (calendars: IcalCalendar[], intervalMin: number, reminder: GcalReminder) =>
+    invoke<IcalConfig>('ical_update', { calendars, intervalMin, reminder }),
 
   tags: () => invoke<Tag[]>('tags'),
   /** Creates (id 0) or updates a tag; returns its id. */

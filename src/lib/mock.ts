@@ -74,6 +74,11 @@ export function installMock() {
     { id: -1, title: 'Dentist (Google)', start: toDateTime(t, '16:00'), end: toDateTime(t, '17:00'), all_day: false, color: 0x039be5, location: 'Shibuya', links: [], memo: 'Imported from Google', repeat: null, exdates: [], occurrence: null, cancelled: false, tags: [], reminder: null, external: gext('you@example.com', 'you@example.com') },
     { id: -2, title: 'Holiday', start: toDateTime(addDays(t, 2), '00:00'), end: toDateTime(addDays(t, 2), '00:00'), all_day: true, color: 0x0b8043, location: '', links: [], memo: '', repeat: null, exdates: [], occurrence: null, cancelled: false, tags: [], reminder: null, external: gext('holidays', '日本の祝日') },
   ];
+  // iCal import (see lib/ical.svelte.ts): starts empty; an address containing "bad" is refused.
+  const ical = {
+    calendars: [] as { id: string; name: string; color: number; visible: boolean; error: string | null; unsupported: number }[],
+    interval_min: 30, reminder: 'off' as unknown, last_sync: null as number | null,
+  };
   const now = Math.floor(Date.now() / 1000);
   let nextId = 100;
   const ev = (title: string, day: number, s: string, e: string, color: number, location = '', allDayEnd?: number): CalEvent => ({
@@ -242,6 +247,17 @@ export function installMock() {
       case 'gcal_disconnect': Object.assign(gcal, { connected: false, account: null, calendars: [], last_sync: null }); return { ...gcal };
       case 'gcal_sync': case 'gcal_refresh_calendars': gcal.last_sync = Math.floor(Date.now() / 1000); return { ...gcal };
       case 'gcal_update': gcal.calendars = a.calendars; gcal.interval_min = Math.max(5, a.intervalMin); if (a.reminder) gcal.reminder = a.reminder; return { ...gcal };
+      case 'ical_add': {
+        if (String(a.url).includes('bad')) throw 'ical_bad_url';
+        const old = ical.calendars.find((c) => c.id === a.id);
+        if (old) old.error = null;
+        else ical.calendars.push({ id: `ical:${nextId++}`, name: `Calendar ${ical.calendars.length + 1}`, color: [0x4aa8ff, 0x34c38f, 0xf5b83d][ical.calendars.length % 3], visible: true, error: ical.calendars.length === 1 ? 'ical_not_found' : null, unsupported: 0 });
+        ical.last_sync = Math.floor(Date.now() / 1000);
+        return JSON.parse(JSON.stringify(ical));
+      }
+      case 'ical_remove': ical.calendars = ical.calendars.filter((c) => c.id !== a.id); return JSON.parse(JSON.stringify(ical));
+      case 'ical_update': Object.assign(ical, { calendars: a.calendars, interval_min: a.intervalMin, reminder: a.reminder }); return JSON.parse(JSON.stringify(ical));
+      case 'ical_status': case 'ical_sync': return JSON.parse(JSON.stringify(ical));
       case 'get_setting': return settings[a.key] ?? null;
       case 'set_setting': settings[a.key] = a.value; return null;
       case 'events_between': {

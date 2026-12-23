@@ -10,6 +10,7 @@
   import { WIDGETS, type WidgetId } from '../lib/home.svelte';
   import { broadcastPrefs } from '../lib/sync.svelte';
   import Modal from '../components/Modal.svelte';
+  import IcalSettings from '../components/IcalSettings.svelte';
   import GoogleCalendarSettings from '../components/GoogleCalendarSettings.svelte';
   import AutoBackupSettings from '../components/AutoBackupSettings.svelte';
   import NotionSettings from '../components/NotionSettings.svelte';
@@ -310,6 +311,7 @@
       </div>
     </section>
 
+    {#if inTauri}<IcalSettings />{/if}
     {#if inTauri}<GoogleCalendarSettings />{/if}
 
     {#if panel}
