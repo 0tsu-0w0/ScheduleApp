@@ -39,12 +39,14 @@ pub(crate) const API: &str = "https://www.googleapis.com/calendar/v3";
 const SIGN_IN_TIMEOUT: StdDuration = StdDuration::from_secs(300);
 /// Lower bound for the auto-refresh interval, to stay well inside the API quota (NFR-15).
 pub const MIN_INTERVAL_MIN: u32 = 5;
-const DEFAULT_INTERVAL_MIN: u32 = 30;
+pub(crate) const DEFAULT_INTERVAL_MIN: u32 = 30;
 /// Imported window around today.
-const PAST_DAYS: i64 = 180;
-const FUTURE_DAYS: i64 = 400;
+pub(crate) const PAST_DAYS: i64 = 180;
+pub(crate) const FUTURE_DAYS: i64 = 400;
 
 const DT_FMT: &str = "%Y-%m-%d %H:%M";
+/// Calendars imported through an iCal address (`ical.rs`) share the cache under this prefix.
+pub(crate) const ICAL_PREFIX: &str = "ical:";
 
 pub const SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS gcal_events (
@@ -109,6 +111,16 @@ pub enum GcalReminder {
     Before(i64),
 }
 
+impl GcalReminder {
+    /// Keeps the minutes within what the reminder thread looks ahead for.
+    pub(crate) fn clamped(self) -> Self {
+        match self {
+            Self::Before(m) => Self::Before(m.clamp(0, crate::reminders::MAX_REMINDER_DAYS * 24 * 60)),
+            other => other,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GcalConfig {
@@ -171,8 +183,17 @@ pub struct External {
     pub source: &'static str,
     pub calendar_id: String,
     pub calendar_name: String,
-    /// Opens the event in Google Calendar.
+    /// Opens the event in Google Calendar (empty for most iCal imports).
     pub url: String,
+}
+
+/// A calendar whose cached events are shown, from either kind of import.
+struct Shown {
+    id: String,
+    name: String,
+    color: u32,
+    source: &'static str,
+    reminder: GcalReminder,
 }
 
 /// An event as sent to the frontend: Nora's own (`external: None`) or imported.
@@ -202,7 +223,22 @@ impl Db {
     /// never collide with Nora's own events.
     pub fn gcal_events_between(&self, from: NaiveDate, to: NaiveDate) -> DbResult<Vec<CalItem>> {
         let config = self.gcal_config();
-        let shown: Vec<&GcalCalendar> = config.calendars.iter().filter(|c| c.selected && c.visible).collect();
+        let ical = self.ical_config();
+        let google = config.calendars.into_iter().filter(|c| c.selected && c.visible).map(|c| Shown {
+            id: c.id,
+            name: c.name,
+            color: c.color,
+            source: "google",
+            reminder: config.reminder,
+        });
+        let feeds = ical.calendars.into_iter().filter(|c| c.visible).map(|c| Shown {
+            id: c.id,
+            name: c.name,
+            color: c.color,
+            source: "ical",
+            reminder: ical.reminder,
+        });
+        let shown: Vec<Shown> = google.chain(feeds).collect();
         if shown.is_empty() {
             return Ok(vec![]);
         }
@@ -248,7 +284,7 @@ impl Db {
                 occurrence: None,
                 cancelled: false,
                 tags: vec![],
-                reminder: match config.reminder {
+                reminder: match c.reminder {
                     GcalReminder::Off => None,
                     GcalReminder::Google => google_reminder,
                     GcalReminder::Before(minutes) => Some(minutes),
@@ -258,7 +294,7 @@ impl Db {
             if a <= to && b >= from {
                 out.push(CalItem {
                     event,
-                    external: Some(External { source: "google", calendar_id: c.id.clone(), calendar_name: c.name.clone(), url }),
+                    external: Some(External { source: c.source, calendar_id: c.id.clone(), calendar_name: c.name.clone(), url }),
                 });
             }
         }
@@ -266,7 +302,7 @@ impl Db {
     }
 
     /// Replaces the cached events of `calendar_id` with `events`, keeping row ids stable.
-    fn gcal_store(&self, calendar_id: &str, events: &[Imported]) -> DbResult<()> {
+    pub(crate) fn gcal_store(&self, calendar_id: &str, events: &[Imported]) -> DbResult<()> {
         let tx = self.conn.unchecked_transaction()?;
         // A fresh generation number; rows not touched by this sync are deleted below.
         let stamp: i64 = tx.query_row("SELECT COALESCE(MAX(stamp), 0) + 1 FROM gcal_events", [], |r| r.get(0))?;
@@ -288,9 +324,14 @@ impl Db {
     }
 
     /// Drops cached events of calendars that are no longer imported (all of them for `keep = []`).
-    fn gcal_prune(&self, keep: &[String]) -> DbResult<()> {
+    /// iCal imports are managed separately and left alone.
+    pub(crate) fn gcal_prune(&self, keep: &[String]) -> DbResult<()> {
         let keep = serde_json::to_string(keep).unwrap_or_else(|_| "[]".into());
-        self.conn.execute("DELETE FROM gcal_events WHERE calendar_id NOT IN (SELECT value FROM json_each(?1))", [keep])?;
+        self.conn.execute(
+            "DELETE FROM gcal_events WHERE calendar_id NOT IN (SELECT value FROM json_each(?1))
+             AND substr(calendar_id, 1, length(?2)) <> ?2",
+            [keep.as_str(), ICAL_PREFIX],
+        )?;
         Ok(())
     }
 }
@@ -445,20 +486,20 @@ fn fetch_calendars(token: &str, previous: &[GcalCalendar]) -> CmdResult<Vec<Gcal
 
 /// One event instance as returned by Google, converted to Nora's local-time convention.
 #[derive(Debug, PartialEq)]
-struct Imported {
-    event_id: String,
-    title: String,
-    start: NaiveDateTime,
+pub(crate) struct Imported {
+    pub event_id: String,
+    pub title: String,
+    pub start: NaiveDateTime,
     /// Exclusive end for timed events; the last day at 00:00 for all-day ones.
-    end: NaiveDateTime,
-    all_day: bool,
-    location: String,
-    memo: String,
-    url: String,
+    pub end: NaiveDateTime,
+    pub all_day: bool,
+    pub location: String,
+    pub memo: String,
+    pub url: String,
     /// Pop-up reminder in Google, in minutes before the start.
-    reminder: Option<i64>,
+    pub reminder: Option<i64>,
     /// The series this instance belongs to (not stored).
-    series: Option<String>,
+    pub series: Option<String>,
 }
 
 /// The earliest pop-up reminder in a Google reminder list (`[{method, minutes}]`).
@@ -714,7 +755,7 @@ fn two_way(app: &AppHandle, token: &str, calendar: &str, config: &GcalConfig) ->
     Ok(unsupported)
 }
 
-async fn blocking<T: Send + 'static>(f: impl FnOnce() -> CmdResult<T> + Send + 'static) -> CmdResult<T> {
+pub(crate) async fn blocking<T: Send + 'static>(f: impl FnOnce() -> CmdResult<T> + Send + 'static) -> CmdResult<T> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
 }
 
@@ -882,10 +923,7 @@ pub fn gcal_update(app: AppHandle, calendars: Vec<GcalCalendar>, interval_min: u
         }
         config.interval_min = interval_min.max(MIN_INTERVAL_MIN);
         if let Some(r) = reminder {
-            config.reminder = match r {
-                GcalReminder::Before(m) => GcalReminder::Before(m.clamp(0, crate::reminders::MAX_REMINDER_DAYS * 24 * 60)),
-                other => other,
-            };
+            config.reminder = r.clamped();
         }
         let keep: Vec<String> = config.calendars.iter().filter(|c| c.selected).map(|c| c.id.clone()).collect();
         db.set_gcal_config(&config).map_err(|e| e.to_string())?;

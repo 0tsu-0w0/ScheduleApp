@@ -19,6 +19,7 @@
   import { refreshTags } from './lib/tags.svelte';
   import { initReminders } from './lib/reminders';
   import { initGcal } from './lib/gcal.svelte';
+  import { initIcal } from './lib/ical.svelte';
   import { initWindowShown, pollWhileVisible } from './lib/poll';
   import { initZoom, stepZoom } from './lib/window.svelte';
   import StickerLayer from './components/StickerLayer.svelte';
@@ -88,6 +89,7 @@
     loadCalPrefs();
     initReminders();
     initGcal();
+    initIcal();
     // Changes made in the overlay panel reload here, and its links open pages here.
     initSync(data, refreshTags, () => {
       initTheme();

@@ -8,6 +8,7 @@ mod db;
 mod expenses;
 mod gcal;
 mod gsync;
+mod ical;
 mod health;
 mod notion;
 mod images;
@@ -160,6 +161,11 @@ fn main() {
             gcal::gcal_sync_preview,
             gcal::gcal_sync_history,
             gcal::gcal_restore_history,
+            ical::ical_status,
+            ical::ical_add,
+            ical::ical_remove,
+            ical::ical_sync,
+            ical::ical_update,
             autobackup::autobackup_status,
             autobackup::autobackup_update,
             autobackup::autobackup_run_now,
